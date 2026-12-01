@@ -139,3 +139,21 @@ func TestCLIFormat_RemovesLabelKeyFromMetadata(t *testing.T) {
 		t.Error("Format must preserve unrelated keys")
 	}
 }
+
+func TestCLIFormat_MetadataOrderIsStable(t *testing.T) {
+	f := NewCLI(true)
+	want := "hello a=1 b=2 c=3 d=4"
+	for i := 0; i < 100; i++ {
+		out, err := f.Format(&LogEvent{
+			Message:  "hello",
+			Level:    levels.LevelInfo,
+			Metadata: map[string]string{"d": "4", "b": "2", "a": "1", "c": "3"},
+		})
+		if err != nil {
+			t.Fatalf("Format err: %v", err)
+		}
+		if string(out) != want {
+			t.Fatalf("run %d: got %q, want %q", i, out, want)
+		}
+	}
+}

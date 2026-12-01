@@ -2,6 +2,7 @@ package formatter
 
 import (
 	"bytes"
+	"sort"
 
 	"github.com/logrusorgru/aurora/v4"
 	"github.com/projectdiscovery/gologger/levels"
@@ -46,11 +47,16 @@ func (c *CLI) Format(event *LogEvent) ([]byte, error) {
 	}
 	buffer.WriteString(event.Message)
 
-	for k, v := range event.Metadata {
+	keys := make([]string, 0, len(event.Metadata))
+	for k := range event.Metadata {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
 		buffer.WriteRune(' ')
 		buffer.WriteString(c.colorizeKey(k))
 		buffer.WriteRune('=')
-		buffer.WriteString(v)
+		buffer.WriteString(event.Metadata[k])
 	}
 	data := buffer.Bytes()
 	return data, nil
