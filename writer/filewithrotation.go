@@ -140,8 +140,12 @@ func (w *FileWithRotation) checkAndRotate() {
 
 	filesizeCheck := w.options.MaxSize > 0 && currentFileSizeMb.Size() >= int64(w.options.MaxSize*1024*1024)
 	filechangedateCheck := w.options.RotationInterval > 0 && w.logfileTime.Add(w.options.RotationInterval).Before(timeNow)
-	rotateEachHourCheck := w.options.RotateEachHour && w.logfileTime.Day() == timeNow.Day() && w.logfileTime.Hour() != timeNow.Hour()
-	rotateEachDayCheck := w.options.RotateEachDay && w.logfileTime.Day() != timeNow.Day()
+	// compare calendar slots instead of the day-of-month, otherwise hourly
+	// rotation stops working after midnight and daily rotation misses same
+	// day-of-month dates in different months
+	sameDay := w.logfileTime.Year() == timeNow.Year() && w.logfileTime.YearDay() == timeNow.YearDay()
+	rotateEachHourCheck := w.options.RotateEachHour && (!sameDay || w.logfileTime.Hour() != timeNow.Hour())
+	rotateEachDayCheck := w.options.RotateEachDay && !sameDay
 
 	// Rotate if:
 	// - Size excedeed
