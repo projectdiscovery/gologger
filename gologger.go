@@ -281,6 +281,9 @@ func isCurrentLevelEnabled(e *Event) bool {
 
 // formatAttrValue converts slog.Value to string representation appropriate for gologger metadata
 func formatAttrValue(v slog.Value) (result string) {
+	// the slog.Handler contract requires resolving LogValuer values before
+	// switching on Kind; Resolve is cycle-safe
+	v = v.Resolve()
 	// Add panic recovery to prevent crashes from malformed values
 	defer func() {
 		if r := recover(); r != nil {
@@ -430,20 +433,34 @@ func (l *Logger) Handle(ctx context.Context, record slog.Record) error {
 	}
 
 	// Add persisted attributes (from WithAttrs)
-	for _, attr := range l.persistedAttrs {
-		key := l.groupPrefix + attr.Key
-		event.metadata[key] = formatAttrValue(attr.Value)
-	}
+	appendSlogAttrs(event.metadata, l.groupPrefix, l.persistedAttrs)
 
 	// Add attributes from current record
 	record.Attrs(func(attr slog.Attr) bool {
-		key := l.groupPrefix + attr.Key
-		event.metadata[key] = formatAttrValue(attr.Value)
+		appendSlogAttrs(event.metadata, l.groupPrefix, []slog.Attr{attr})
 		return true
 	})
 
 	l.Log(event)
 	return nil
+}
+
+// appendSlogAttrs flattens attributes into metadata, expanding group values
+// into dotted keys per the slog.Handler contract. A group with an empty key
+// inlines its attributes without adding a prefix.
+func appendSlogAttrs(metadata map[string]string, prefix string, attrs []slog.Attr) {
+	for _, attr := range attrs {
+		key := prefix + attr.Key
+		if attr.Value.Kind() == slog.KindGroup {
+			if attr.Key == "" {
+				appendSlogAttrs(metadata, prefix, attr.Value.Group())
+			} else {
+				appendSlogAttrs(metadata, key+".", attr.Value.Group())
+			}
+			continue
+		}
+		metadata[key] = formatAttrValue(attr.Value)
+	}
 }
 
 // WithAttrs implements slog.Handler interface
