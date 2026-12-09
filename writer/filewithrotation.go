@@ -83,7 +83,12 @@ func NewFileWithRotation(options *FileWithRotationOptions) (*FileWithRotation, e
 		options: options,
 		mutex:   &sync.Mutex{},
 	}
-	// set log rotator monitor
+	// set log rotator monitor; rotationcheck is unexported and only set on
+	// DefaultFileWithRotationOptions, so a custom options struct would reach
+	// time.NewTicker with a zero interval and panic
+	if fwr.options.rotationcheck <= 0 {
+		fwr.options.rotationcheck = 10 * time.Second
+	}
 	if fwr.options.Rotate {
 		go scheduler(time.NewTicker(options.rotationcheck), fwr.checkAndRotate)
 	}
@@ -131,6 +136,11 @@ func (w *FileWithRotation) Write(data []byte, level levels.Level) {
 }
 
 func (w *FileWithRotation) checkAndRotate() {
+	// the whole check-and-rotate runs under the mutex: the pre-checks read
+	// w.logFile and w.logfileTime, which rotation rewrites
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+
 	timeNow := time.Now()
 	// check size
 	currentFileSizeMb, err := w.logFile.Stat()
@@ -153,11 +163,9 @@ func (w *FileWithRotation) checkAndRotate() {
 	// - RotateEachHour set and condition met
 	// - RotateEachDay set and condition met
 	if filesizeCheck || filechangedateCheck || rotateEachHourCheck || rotateEachDayCheck {
-		w.mutex.Lock()
 		w.Close()
 		w.renameAndCompressLogs()
 		_ = w.newLogger()
-		w.mutex.Unlock()
 	}
 }
 
