@@ -61,3 +61,22 @@ func TestGroupAttrsAreFlattened(t *testing.T) {
 		t.Fatalf("empty-key group not inlined: %q", out)
 	}
 }
+
+// Attributes added with WithAttrs are qualified only by the groups that were
+// open when they were added, not by groups opened later with WithGroup.
+func TestAttrsKeepGroupsOpenWhenAdded(t *testing.T) {
+	var buf bytes.Buffer
+	h := slog.New(newTestLogger(&buf)).With("a", "b").WithGroup("G").With("c", "d").WithGroup("H")
+	h.Info("msg", "e", "f")
+	out := buf.String()
+	for _, want := range []string{" a=b", " G.c=d", " G.H.e=f"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
+	}
+	for _, unwanted := range []string{"G.a=", "H.a=", "G.H.c="} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("unexpected %q in %q", unwanted, out)
+		}
+	}
+}

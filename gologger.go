@@ -44,8 +44,16 @@ type Logger struct {
 	timestampMinLevel levels.Level
 	timestamp         bool
 	timestampFormat   string
-	groupPrefix       string      // For slog group support
-	persistedAttrs    []slog.Attr // For slog WithAttrs support
+	groupPrefix       string           // For slog group support
+	persistedAttrs    []persistedAttrs // For slog WithAttrs support
+}
+
+// persistedAttrs holds attributes added with WithAttrs together with the
+// group prefix that was open when they were added. Groups opened later with
+// WithGroup do not apply to them.
+type persistedAttrs struct {
+	prefix string
+	attrs  []slog.Attr
 }
 
 // Log logs a message to a logger instance
@@ -432,8 +440,11 @@ func (l *Logger) Handle(ctx context.Context, record slog.Record) error {
 		}
 	}
 
-	// Add persisted attributes (from WithAttrs)
-	appendSlogAttrs(event.metadata, l.groupPrefix, l.persistedAttrs)
+	// Add persisted attributes (from WithAttrs), each qualified by the
+	// groups that were open when it was added
+	for _, p := range l.persistedAttrs {
+		appendSlogAttrs(event.metadata, p.prefix, p.attrs)
+	}
 
 	// Add attributes from current record
 	record.Attrs(func(attr slog.Attr) bool {
@@ -465,10 +476,12 @@ func appendSlogAttrs(metadata map[string]string, prefix string, attrs []slog.Att
 
 // WithAttrs implements slog.Handler interface
 func (l *Logger) WithAttrs(attrs []slog.Attr) slog.Handler {
-	// Create a new logger instance with same settings and persisted attributes
-	persistedAttrs := make([]slog.Attr, len(l.persistedAttrs)+len(attrs))
-	copy(persistedAttrs, l.persistedAttrs)
-	copy(persistedAttrs[len(l.persistedAttrs):], attrs)
+	// Create a new logger instance with same settings and persisted attributes.
+	// The attributes keep the current group prefix, so groups opened later
+	// with WithGroup do not apply to them.
+	persisted := make([]persistedAttrs, len(l.persistedAttrs), len(l.persistedAttrs)+1)
+	copy(persisted, l.persistedAttrs)
+	persisted = append(persisted, persistedAttrs{prefix: l.groupPrefix, attrs: attrs})
 
 	child := &Logger{
 		writer:            l.writer,
@@ -477,7 +490,7 @@ func (l *Logger) WithAttrs(attrs []slog.Attr) slog.Handler {
 		timestamp:         l.timestamp,
 		timestampFormat:   l.timestampFormat,
 		groupPrefix:       l.groupPrefix,
-		persistedAttrs:    persistedAttrs,
+		persistedAttrs:    persisted,
 	}
 	child.maxLevel.Store(l.maxLevel.Load())
 	return child
