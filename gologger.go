@@ -447,9 +447,13 @@ func (l *Logger) Handle(ctx context.Context, record slog.Record) error {
 
 // appendSlogAttrs flattens attributes into metadata, expanding group values
 // into dotted keys per the slog.Handler contract. A group with an empty key
-// inlines its attributes without adding a prefix.
+// inlines its attributes without adding a prefix, and an empty Attr (zero key
+// and zero value) is ignored.
 func appendSlogAttrs(metadata map[string]string, prefix string, attrs []slog.Attr) {
 	for _, attr := range attrs {
+		if attr.Equal(slog.Attr{}) {
+			continue
+		}
 		key := prefix + attr.Key
 		if attr.Value.Kind() == slog.KindGroup {
 			if attr.Key == "" {

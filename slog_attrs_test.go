@@ -42,6 +42,22 @@ func TestLogValuerAttrsAreResolved(t *testing.T) {
 	}
 }
 
+// The slog.Handler contract requires ignoring an Attr whose key and value are
+// both the zero value. One used to be printed as an empty key, "=<nil>".
+func TestEmptyAttrsAreIgnored(t *testing.T) {
+	var buf bytes.Buffer
+	h := slog.New(newTestLogger(&buf))
+	h.Info("msg", "a", "b", slog.Attr{}, "c", "d")
+	h.With(slog.Attr{}).Info("msg2")
+	out := buf.String()
+	if strings.Contains(out, "=<nil>") || strings.Contains(out, " =") {
+		t.Fatalf("empty attr was not ignored: %q", out)
+	}
+	if !strings.Contains(out, "a=b") || !strings.Contains(out, "c=d") {
+		t.Fatalf("missing attrs: %q", out)
+	}
+}
+
 // The slog.Handler contract requires group attributes to be flattened with
 // qualified keys. A group used to render as a "[group:...]" blob.
 func TestGroupAttrsAreFlattened(t *testing.T) {
