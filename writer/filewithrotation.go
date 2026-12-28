@@ -246,11 +246,15 @@ func (w *FileWithRotation) renameAndCompressLogs() {
 				return
 			}
 
+			writerClosed := false
 			defer func() { // best effort cleanup in case of failure
+				if !writerClosed {
+					_ = writer.Close()
+				}
 				if err != nil {
+					_ = out.Close() // Windows cannot remove open files
 					_ = os.RemoveAll(out.Name())
 				}
-				_ = writer.Close()
 			}()
 
 			_, err = io.Copy(writer, in)
@@ -258,6 +262,19 @@ func (w *FileWithRotation) renameAndCompressLogs() {
 				return
 			}
 
+			// Closing the compression writer flushes buffered data and writes
+			// the footer. Keep the original log until the archive is complete.
+			writerClosed = true
+			err = writer.Close()
+			if err == nil {
+				err = out.Close()
+			}
+			if err != nil {
+				return
+			}
+
+			// Windows cannot remove open files.
+			_ = in.Close()
 			_ = os.RemoveAll(tmpFilename)
 		}(tmpFilename)
 	}
