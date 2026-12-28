@@ -252,6 +252,7 @@ func (w *FileWithRotation) renameAndCompressLogs() {
 					_ = writer.Close()
 				}
 				if err != nil {
+					_ = out.Close() // Windows cannot remove open files
 					_ = os.RemoveAll(out.Name())
 				}
 			}()
@@ -272,6 +273,8 @@ func (w *FileWithRotation) renameAndCompressLogs() {
 				return
 			}
 
+			// Windows cannot remove open files.
+			_ = in.Close()
 			_ = os.RemoveAll(tmpFilename)
 		}(tmpFilename)
 	}
